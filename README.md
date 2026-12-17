@@ -4,15 +4,14 @@ Aplikacja do przeglądania i analizy danych pogodowych oraz planowania aktywnoś
 
 ## Struktura projektu
 ```text
-weatherwise/
-├── app/
-│   ├── __init__.py
-│   └── main.py          # szkielet FastAPI z listą podstawowych endpointów
-├── db/
-│   └── schema.sql       # schemat bazy danych PostgreSQL
-├── .gitignore
-├── requirements.txt
-└── README.md            # opis projektu, podział prac, API, Git
+app/
+├── __init__.py
+└── main.py          # szkielet FastAPI z listą podstawowych endpointów
+db/
+└── schema.sql       # schemat bazy danych PostgreSQL
+.gitignore
+requirements.txt
+README.md            # opis projektu, podział prac, API, Git
 ```
 
 ## 1. Opis projektu
@@ -56,9 +55,9 @@ weatherwise/
 ## 2. Podział obowiązków w zespole (3 osoby)
 | Osoba | Obszar odpowiedzialności |
 |---|---|
-| **Osoba 1 — Backend i API** | Konfiguracja FastAPI, endpointy REST (`/locations`, `/weather`, `/activities`, `/recommendations`), integracja z Open-Meteo, obsługa repozytorium Git. |
-| **Osoba 2 — Baza danych i prezentacja** | Schemat bazy danych (`db/schema.sql`), zapisywanie historii pomiarów, raporty, testy endpointów w Swaggerze / prosty frontend i wykresy. |
-| **Osoba 3 — Data Science i dokumentacja** | Analiza danych historycznych i trendów, klasyfikacja warunków pod aktywności, eksperymentalna prognoza wybranego parametru, dokumentacja projektu. |
+| **Kamil Ławyszko — Backend i API** | Konfiguracja FastAPI, endpointy REST (`/locations`, `/weather`, `/activities`, `/recommendations`), integracja z Open-Meteo, obsługa repozytorium Git. |
+| **Mykola Riadynskyi — Baza danych i prezentacja** | Schemat bazy danych (`db/schema.sql`), zapisywanie historii pomiarów, raporty, testy endpointów w Swaggerze / prosty frontend i wykresy. |
+| **Kamil Nagórski — Data Science i dokumentacja** | Analiza danych historycznych i trendów, klasyfikacja warunków pod aktywności, eksperymentalna prognoza wybranego parametru, dokumentacja projektu. |
 
 ## 3. Schemat bazy danych (`db/schema.sql`)
 - `users` — konta użytkowników (`id`, `email`, `password_hash`, `created_at`).
@@ -97,22 +96,3 @@ weatherwise/
 | `GET` | `/api/v1/analytics/trends?location_id=...` | Analiza trendów (DS) |
 | `GET` | `/api/v1/analytics/predict?location_id=...` | Eksperymentalna prognoza (DS) |
 
-## 5. Uruchomienie i inicjalizacja Git
-
-Uruchomienie lokalne:
-```bash
-python -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-Dokumentacja interaktywna endpointów: `http://localhost:8000/docs`.
-
-Założenie repozytorium Git:
-```bash
-git init -b main
-git add .
-git commit -m "feat: basic project structure, db schema and API skeleton"
-git remote add origin https://github.com/<TWOJE_KONTO>/weatherwise.git
-git push -u origin main
-```
