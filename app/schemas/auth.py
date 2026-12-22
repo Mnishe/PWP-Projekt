@@ -1,0 +1,13 @@
+from pydantic import BaseModel, Field
+
+class AuthCredentials(BaseModel):
+    email: str
+    password: str = Field(min_length=6)
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = 'bearer'
+    email: str
+
+    
