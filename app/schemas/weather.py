@@ -1,0 +1,1 @@
+#Aktualnie puste ze względu na brak integracji z Open-Meteo

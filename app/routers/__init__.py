@@ -1,4 +1,4 @@
-from . import activities, analytics, auth, locations, system, weather
+from . import activities, analytics, auth, locations, system, weather, recommendations
 
 __all__ = [
     'activities',
@@ -6,5 +6,6 @@ __all__ = [
     'auth',
     'locations',
     'system',
-    'weather'
+    'weather',
+    'recommendations.py'
 ]
