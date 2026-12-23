@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: weatherwise
+      POSTGRES_USER: weatherwise
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Ustaw POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - weatherwise_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "weatherwise", "-d", "weatherwise"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  weatherwise_data:

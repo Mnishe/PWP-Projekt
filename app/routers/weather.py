@@ -1,78 +1,111 @@
-# # ---------------------------------------------------------------------------
-# # Pogoda, prognoza, historia i porownywanie lokalizacji
-# # ---------------------------------------------------------------------------
+from datetime import UTC, date, datetime, time
+from typing import Annotated
 
-
-from datetime import UTC, datetime, timedelta, date
 from fastapi import APIRouter, HTTPException, Query
 
-from app.services.sample_data import SAMPLE_LOCATIONS, SAMPLE_WEATHER
+from app.database import Database
+from app.schemas.common import MAX_ID
+from app.schemas.locations import Location
+from app.schemas.weather import CurrentWeather, WeatherComparison, WeatherForecast, WeatherHistory, WeatherValues
+from app.services.open_meteo import WeatherProvider
 
-router = APIRouter(prefix='/api/v1/weather', tags=['Weather'])
 
-@router.get('/current')
-def get_current_weather(location_id: int = Query(..., gt=0)):
-    loc = SAMPLE_LOCATIONS.get(location_id)
-    if loc is None:
-        raise HTTPException(status_code=404, detail='Nie znaleziono lokacji.')
-    return {
-        'location_id': location_id,
-        'name': loc['name'],
-        'recorded_at': datetime.now(UTC).isoformat(),
-        **SAMPLE_WEATHER[location_id]
-    }
+router = APIRouter(prefix="/api/v1/weather", tags=["Weather"])
+LocationId = Annotated[int, Query(gt=0, le=MAX_ID)]
 
-@router.get("/forecast")
-def get_forecast(location_id: int = Query(..., gt=0), days: int = Query(7, ge=1, le=14)):
-    loc = SAMPLE_LOCATIONS.get(location_id)
-    if loc is None:
-        raise HTTPException(status_code=404, detail="Nie znaleziono lokalizacji.")
-    base = SAMPLE_WEATHER[location_id]
-    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
-    items = [
+
+def get_locations(db: Database, ids: list[int]) -> list[Location]:
+    rows = db.execute(
+        "SELECT id, name, country_code, latitude, longitude, timezone FROM locations WHERE id = ANY(%s)",
+        (ids,),
+    ).fetchall()
+    locations = {row["id"]: Location.model_validate(row) for row in rows}
+    missing = [location_id for location_id in ids if location_id not in locations]
+    if missing:
+        raise HTTPException(status_code=404, detail=f"Nie znaleziono lokalizacji o ID {missing[0]}.")
+    return [locations[location_id] for location_id in ids]
+
+
+def save_record(db: Database, location_id: int, recorded_at: datetime, values: WeatherValues,
+                *, is_forecast: bool = False):
+    db.execute(
+        """
+        INSERT INTO weather_records (
+            location_id, recorded_at, is_forecast, temperature_c,
+            precipitation_mm, wind_speed_kmh, cloud_cover_pct
+        ) VALUES (
+            %(location_id)s, %(recorded_at)s, %(is_forecast)s, %(temperature_c)s,
+            %(precipitation_mm)s, %(wind_speed_kmh)s, %(cloud_cover_pct)s
+        ) ON CONFLICT (location_id, recorded_at, is_forecast) DO UPDATE SET
+            temperature_c = EXCLUDED.temperature_c,
+            precipitation_mm = EXCLUDED.precipitation_mm,
+            wind_speed_kmh = EXCLUDED.wind_speed_kmh,
+            cloud_cover_pct = EXCLUDED.cloud_cover_pct,
+            fetched_at = CURRENT_TIMESTAMP
+        """,
         {
-            "date": (now + timedelta(days=i)).date().isoformat(),
-            "temperature_c": round(base["temperature_c"] + (i % 3) * 0.8, 1),
-            "precipitation_mm": round(base["precipitation_mm"] + (0.2 if i % 4 == 0 else 0.0), 1),
-            "wind_speed_kmh": round(base["wind_speed_kmh"] + (i % 3), 1),
-            "cloud_cover_pct": max(0, min(100, base["cloud_cover_pct"] - (i % 3) * 10)),
-        }
-        for i in range(days)
-    ]
-    return {"location_id": location_id, "name": loc["name"], "days": days, "forecast": items}
+            **values.model_dump(),
+            "location_id": location_id,
+            "recorded_at": recorded_at,
+            "is_forecast": is_forecast,
+        },
+    )
 
 
-@router.get("/history")
-def get_history(
-    location_id: int = Query(..., gt=0),
-    date_from: date | None = None,
-    date_to: date | None = None,
-):
+@router.get("/current", response_model=CurrentWeather)
+def get_current_weather(location_id: LocationId, db: Database, provider: WeatherProvider):
+    locations = get_locations(db, [location_id])
+    record = provider.current(locations)[0]
+    save_record(db, location_id, record.recorded_at.astimezone(UTC).replace(tzinfo=None), record)
+    return record
+
+
+@router.get("/forecast", response_model=WeatherForecast)
+def get_forecast(location_id: LocationId, db: Database, provider: WeatherProvider,
+                 days: Annotated[int, Query(ge=1, le=14)] = 7):
+    location = get_locations(db, [location_id])[0]
+    forecast = provider.forecast(location, days)
+    for day in forecast:
+        save_record(db, location_id, datetime.combine(day.date, time.min), day, is_forecast=True)
+    return {"location_id": location_id, "name": location.name, "days": days, "forecast": forecast}
+
+
+@router.get("/history", response_model=WeatherHistory)
+def get_history(location_id: LocationId, db: Database,
+                date_from: date | None = None, date_to: date | None = None):
     if date_from and date_to and date_from > date_to:
-        raise HTTPException(status_code=422, detail="date_from nie moze byc pozniejsze niz date_to.")
-    return {
-        "location_id": location_id,
-        "date_from": date_from,
-        "date_to": date_to,
-        "records": [],
-        "note": "Docelowo odczyt z tabeli weather_records (is_forecast = FALSE).",
-    }
+        raise HTTPException(status_code=422, detail="date_from musi być wcześniejsze lub równe date_to.")
+    get_locations(db, [location_id])
+    records = db.execute(
+        """
+        SELECT recorded_at, temperature_c, precipitation_mm, wind_speed_kmh, cloud_cover_pct
+        FROM weather_records
+        WHERE location_id = %(id)s AND NOT is_forecast
+            AND (%(start)s::date IS NULL OR recorded_at >= %(start)s::date)
+            AND (%(end)s::date IS NULL OR recorded_at < %(end)s::date + INTERVAL '1 day')
+        ORDER BY recorded_at
+        """,
+        {"id": location_id, "start": date_from, "end": date_to},
+    ).fetchall()
+    for record in records:
+        record["recorded_at"] = record["recorded_at"].replace(tzinfo=UTC)
+    return {"location_id": location_id, "date_from": date_from, "date_to": date_to, "records": records}
 
 
-@router.get("/compare")
-def compare_locations(location_ids: str = Query(..., description="ID po przecinku, np. 1,2,3")):
+@router.get("/compare", response_model=WeatherComparison)
+def compare_locations(location_ids: Annotated[str, Query(max_length=120, examples=["1,2"])],
+                      db: Database, provider: WeatherProvider):
     try:
-        ids = [int(x.strip()) for x in location_ids.split(",") if x.strip()]
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail="location_ids musi zawierac liczby calkowite.") from exc
+        ids = [int(item.strip()) for item in location_ids.split(",")]
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail="Podaj identyfikatory liczbowe po przecinku.") from error
+    if not 1 <= len(ids) <= 10 or len(ids) != len(set(ids)) or any(not 1 <= item <= MAX_ID for item in ids):
+        raise HTTPException(status_code=422, detail="Podaj od 1 do 10 różnych, dodatnich identyfikatorów.")
 
-    if not ids:
-        raise HTTPException(status_code=422, detail="Podaj co najmniej jedno ID lokalizacji.")
-
-    items = []
-    for loc_id in ids:
-        loc = SAMPLE_LOCATIONS.get(loc_id)
-        if loc is None:
-            raise HTTPException(status_code=404, detail=f"Nie znaleziono lokalizacji o ID {loc_id}.")
-        items.append({"location_id": loc_id, "name": loc["name"], **SAMPLE_WEATHER[loc_id]})
-    return {"items": items}
+    locations = get_locations(db, ids)
+    records = provider.current(locations)
+    for record in sorted(records, key=lambda item: item.location_id):
+        save_record(
+            db, record.location_id, record.recorded_at.astimezone(UTC).replace(tzinfo=None), record
+        )
+    return {"items": records}

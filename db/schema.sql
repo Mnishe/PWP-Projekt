@@ -2,14 +2,14 @@
 -- Tabele: users, locations, favorite_locations, weather_records,
 --         activity_profiles, weather_reports
 
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id              SERIAL PRIMARY KEY,
     email           VARCHAR(255) NOT NULL UNIQUE,
     password_hash   VARCHAR(255) NOT NULL,
     created_at      TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
-CREATE TABLE locations (
+CREATE TABLE IF NOT EXISTS locations (
     id              SERIAL PRIMARY KEY,
     name            VARCHAR(120) NOT NULL,
     country_code    CHAR(2) NOT NULL,
@@ -20,7 +20,7 @@ CREATE TABLE locations (
 );
 
 -- Tabela laczaca uzytkownikow z ulubionymi lokalizacjami (relacja N:M)
-CREATE TABLE favorite_locations (
+CREATE TABLE IF NOT EXISTS favorite_locations (
     id              SERIAL PRIMARY KEY,
     user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     location_id     INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
@@ -30,7 +30,7 @@ CREATE TABLE favorite_locations (
 );
 
 -- Historia pomiarow oraz zapisane prognozy pogody
-CREATE TABLE weather_records (
+CREATE TABLE IF NOT EXISTS weather_records (
     id                  BIGSERIAL PRIMARY KEY,
     location_id         INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
     recorded_at         TIMESTAMP NOT NULL,
@@ -43,11 +43,11 @@ CREATE TABLE weather_records (
     CONSTRAINT uq_weather_record UNIQUE (location_id, recorded_at, is_forecast)
 );
 
-CREATE INDEX idx_weather_records_loc_time
+CREATE INDEX IF NOT EXISTS idx_weather_records_loc_time
     ON weather_records (location_id, recorded_at);
 
 -- Preferowane warunki pogodowe zdefiniowane dla aktywnosci
-CREATE TABLE activity_profiles (
+CREATE TABLE IF NOT EXISTS activity_profiles (
     id                      SERIAL PRIMARY KEY,
     user_id                 INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name                    VARCHAR(80) NOT NULL,
@@ -60,7 +60,7 @@ CREATE TABLE activity_profiles (
 );
 
 -- Wygenerowane zestawienia i raporty pogodowe
-CREATE TABLE weather_reports (
+CREATE TABLE IF NOT EXISTS weather_reports (
     id              SERIAL PRIMARY KEY,
     user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     location_id     INTEGER NOT NULL REFERENCES locations(id) ON DELETE CASCADE,
@@ -69,4 +69,11 @@ CREATE TABLE weather_reports (
     summary_json    JSONB NOT NULL,
     created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
     CONSTRAINT chk_report_dates CHECK (date_from <= date_to)
+);
+
+-- Sesje API. W bazie przechowywany jest skrót tokenu, a nie sam token.
+CREATE TABLE IF NOT EXISTS auth_sessions (
+    token_hash      CHAR(64) PRIMARY KEY,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at      TIMESTAMPTZ NOT NULL
 );
