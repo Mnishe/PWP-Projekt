@@ -43,6 +43,9 @@ CREATE TABLE IF NOT EXISTS weather_records (
     CONSTRAINT uq_weather_record UNIQUE (location_id, recorded_at, is_forecast)
 );
 
+-- NULL oznacza zapis bez informacji o źródle, np. z wcześniejszej wersji.
+ALTER TABLE weather_records ADD COLUMN IF NOT EXISTS source VARCHAR(32);
+
 CREATE INDEX IF NOT EXISTS idx_weather_records_loc_time
     ON weather_records (location_id, recorded_at);
 
@@ -69,11 +72,4 @@ CREATE TABLE IF NOT EXISTS weather_reports (
     summary_json    JSONB NOT NULL,
     created_at      TIMESTAMP NOT NULL DEFAULT NOW(),
     CONSTRAINT chk_report_dates CHECK (date_from <= date_to)
-);
-
--- Sesje API. W bazie przechowywany jest skrót tokenu, a nie sam token.
-CREATE TABLE IF NOT EXISTS auth_sessions (
-    token_hash      CHAR(64) PRIMARY KEY,
-    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at      TIMESTAMPTZ NOT NULL
 );
