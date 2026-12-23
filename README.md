@@ -1,6 +1,71 @@
-# WeatherWise — podstawowy projekt (Etap 1)
+# WeatherWise
 
 Aplikacja do przeglądania i analizy danych pogodowych oraz planowania aktywności na podstawie prognoz.
+
+## Etap 2 — uruchomienie backendu
+
+Wymagania: Python 3.11+ i PostgreSQL. Poniższe polecenia uruchamiają bazę PostgreSQL 17
+w Docker Compose. Można też wskazać własną pustą bazę przez `DATABASE_URL`.
+Wyszukiwanie i prognozy wymagają dostępu backendu do Open-Meteo.
+
+### Windows (PowerShell)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:POSTGRES_PASSWORD = "lokalne-haslo-weatherwise"
+docker compose up -d --wait db
+$env:DATABASE_URL = "postgresql://weatherwise:${env:POSTGRES_PASSWORD}@127.0.0.1:5432/weatherwise"
+.\.venv\Scripts\python.exe -m app.database
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+### Linux i macOS
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+export POSTGRES_PASSWORD='lokalne-haslo-weatherwise'
+docker compose up -d --wait db
+export DATABASE_URL="postgresql://weatherwise:${POSTGRES_PASSWORD}@127.0.0.1:5432/weatherwise"
+python -m app.database
+python -m uvicorn app.main:app --reload
+```
+
+Hasło w poleceniach jest przykładem do lokalnego środowiska. W adresie połączenia
+zakoduj znaki specjalne hasła zgodnie z regułami URL. Polecenie `python -m app.database`
+tworzy brakujące tabele i można je powtórzyć na tej samej bazie.
+
+Otwórz [Swagger UI](http://127.0.0.1:8000/docs). Zarejestruj konto i zaloguj się,
+a następnie w polu **Authorize** podaj samą wartość `access_token`. W operacjach
+na ulubionych i aktywnościach użyj swojego `user_id`. Identyfikator miejscowości
+otrzymasz z `GET /api/v1/locations/search?q=Lublin`.
+
+Porównanie pogody obsługuje maksymalnie 10 różnych lokalizacji. Historia obejmuje
+bieżące odczyty zapisane przez `current` lub `compare` i pozwala filtrować po
+datach UTC. Dzienna prognoza zawiera średnią temperaturę i zachmurzenie, sumę
+opadów oraz największą godzinową prędkość wiatru. API korzysta z danych
+[Open-Meteo Weather Forecast](https://open-meteo.com/en/docs) i
+[Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api).
+
+### Testy integracyjne
+
+Testy używają PostgreSQL i kontrolowanych odpowiedzi dostawcy pogody. Tworzą
+tymczasowy schemat w bazie wskazanej przez `TEST_DATABASE_URL`, dlatego uruchamiaj
+je na bazie deweloperskiej, na której użytkownik może tworzyć schematy.
+
+```powershell
+$env:TEST_DATABASE_URL = $env:DATABASE_URL
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+W Bashu ustaw `export TEST_DATABASE_URL="$DATABASE_URL"` i uruchom
+`python -m unittest discover -s tests -v`.
+
+[Lista działających endpointów, przykłady JSON i wyniki testów](docs/etap-2-api.md)
+
+## Etap 1 — projekt aplikacji
 
 ## Struktura projektu
 ```text
